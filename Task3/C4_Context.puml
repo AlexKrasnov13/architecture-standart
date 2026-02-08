@@ -1,0 +1,71 @@
+@startuml "C4 Context — MVP открытия депозитов и накопительных счетов"
+
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName "Arial"
+skinparam shadowing false
+
+skinparam rectangle {
+    FontSize 11
+    FontStyle bold
+}
+
+left to right direction
+
+title <b>C4 Context Diagram</b>\nMVP открытия депозитов и накопительных счетов онлайн — банк «Стандарт»
+
+' ===== Акторы =====
+
+actor "Клиент" as client
+actor "Сотрудник\nотделения" as front
+actor "Менеджер\nБО депозитов" as bo_dep
+actor "Менеджер\nБО кредитов" as bo_cred
+actor "Оператор КЦ" as op_kc
+actor "Оператор\nпартн. КЦ" as op_pkc
+
+' ===== Системы банка =====
+
+package "Банк «Стандарт»" {
+    rectangle "**Интернет-банк**\nМонолит + новые микросервисы\nдля открытия депозитов" as ib #D5E8D4
+    rectangle "**АБС**\nУчёт операций, ставки,\nобработка заявок" as abs #DAE8FC
+    rectangle "**Сайт**\nМаркетинг, заявки" as site #E1D5E7
+    rectangle "**Система КЦ**\nОбращения, звонки" as kc #FFF2CC
+    rectangle "**СМС-шлюз**" as sms #B6D7A8
+}
+
+rectangle "**Телеком-оператор**\n[Внешняя система]" as telecom #F8CECC
+rectangle "**Система партнёрского КЦ**\n[Внешняя система]" as pkc #F8CECC
+
+' ===== Связи: Акторы =====
+
+client --> site : HTTPS
+client --> ib : HTTPS
+
+front --> abs : Десктоп-клиент
+bo_dep --> abs : Десктоп-клиент
+bo_cred --> abs : Десктоп-клиент
+op_kc --> kc : Веб-интерфейс
+op_pkc --> pkc : Обслуживание\nпо скриптам
+
+' ===== Связи: Системы =====
+
+site --> kc : Заявки с сайта\n[REST API]
+site --> ib : Актуальные ставки\n[REST API]
+ib --> abs : Заявки, ставки, статусы\n[Async: Kafka]
+kc --> abs : Обращения клиентов
+ib --> sms : СМС-коды
+abs --> sms : СМС-уведомления
+sms --> telecom : Доставка СМС
+
+' ===== Легенда =====
+
+legend bottom
+  |= Цвет |= Значение |
+  | <back:#D5E8D4>  Зелёный  </back> | Интернет-банк (ключевые изменения) |
+  | <back:#DAE8FC>  Синий  </back> | АБС (доработки) |
+  | <back:#E1D5E7>  Фиолет.  </back> | Сайт (доработки) |
+  | <back:#FFF2CC>  Жёлтый  </back> | Система КЦ (доработки) |
+  | <back:#B6D7A8>  Зелёный  </back> | СМС-шлюз (без изменений) |
+  | <back:#F8CECC>  Красный  </back> | Внешняя система |
+end legend
+
+@enduml

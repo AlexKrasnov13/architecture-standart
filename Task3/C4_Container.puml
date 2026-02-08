@@ -1,0 +1,127 @@
+@startuml "C4 Container — MVP открытия депозитов и накопительных счетов"
+
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName "Arial"
+skinparam shadowing false
+
+skinparam rectangle {
+    FontSize 10
+    FontStyle bold
+}
+
+left to right direction
+
+title <b>C4 Container Diagram</b>\nMVP открытия депозитов и накопительных счетов — детализация ИБ и АБС
+
+' ===== Акторы =====
+
+actor "Клиент" as client
+actor "Сотрудник\nотделения" as front
+actor "Менеджер\nБО депозитов" as bo_dep
+actor "Менеджер\nБО кредитов" as bo_cred
+actor "Оператор КЦ" as op_kc
+
+' ===== Интернет-банк =====
+
+package "Интернет-банк" as ib_boundary #D5E8D4 {
+    rectangle "**API Gateway**\n[Nginx/HAProxy]\nTLS, маршрутизация,\nбалансировка" as apigw #E2EFD9
+
+    rectangle "**ИБ Монолит**\n[ASP.NET MVC 4.5, MS SQL]\nПлатежи, текущие счета" as ib_mono #E2EFD9
+
+    rectangle "**Микросервис\nдепозитов**\n[Java Spring Boot]\nЗаявки, ставки, статусы\nКэш ставок (Redis)" as deposit_svc #C6EFCE
+
+    rectangle "**Сервис\nуведомлений**\n[Java Spring Boot]\nСМС-коды, уведомления" as notif_svc #C6EFCE
+
+    database "**БД депозитов**\n[MS SQL]" as deposit_db #E2EFD9
+}
+
+' ===== Kafka =====
+
+queue "**Apache Kafka**\ndeposit-requests\ndeposit-status\nrates" as kafka #FFE6CC
+
+' ===== АБС =====
+
+package "АБС" as abs_boundary #DAE8FC {
+    rectangle "**Kafka-адаптер**\n[Java]\nМост Kafka <-> PL/SQL" as abs_kafka #B4C7E7
+
+    rectangle "**Десктоп-клиент**\n[Delphi]" as abs_client #DAE8FC
+
+    rectangle "**Модуль ставок**\n[PL/SQL]\nРасчёт и хранение ставок\n(замена Excel)" as rate_mod #B4C7E7
+
+    rectangle "**Модуль заявок**\n[PL/SQL]\nПриём и обработка\nзаявок на депозиты" as dep_mod #B4C7E7
+
+    rectangle "**Модуль кред. риска**\n[PL/SQL]\nАнализ для спец. ставок" as credit_mod #DAE8FC
+
+    database "**БД АБС**\n[Oracle]" as abs_db #DAE8FC
+}
+
+' ===== Внешние системы =====
+
+rectangle "**Сайт**\n[PHP, React.js]" as site #E1D5E7
+rectangle "**Система КЦ**\n[Java Spring Boot]" as kc #FFF2CC
+rectangle "**СМС-шлюз**" as sms #B6D7A8
+rectangle "**Телеком-оператор**" as telecom #F8CECC
+
+' ===== Связи: Клиент -> ИБ =====
+
+client --> apigw : HTTPS
+apigw --> ib_mono
+apigw --> deposit_svc
+
+' ===== Связи внутри ИБ =====
+
+deposit_svc --> deposit_db
+deposit_svc --> notif_svc : Запрос\nСМС-кода
+
+' ===== ИБ <-> Kafka =====
+
+deposit_svc --> kafka : Заявки
+kafka --> deposit_svc : Статусы, ставки
+
+' ===== Kafka <-> АБС =====
+
+kafka --> abs_kafka : Заявки
+abs_kafka --> kafka : Статусы, ставки
+
+' ===== Связи внутри АБС =====
+
+abs_kafka --> dep_mod
+abs_kafka --> rate_mod
+rate_mod --> credit_mod : Данные\nкред. риска
+rate_mod --> abs_db
+dep_mod --> abs_db
+credit_mod --> abs_db
+abs_client --> abs_db
+
+' ===== Сотрудники -> АБС =====
+
+front --> abs_client
+bo_dep --> abs_client
+bo_cred --> abs_client
+
+' ===== Сайт и КЦ =====
+
+client --> site : HTTPS
+site --> deposit_svc : Ставки\n[REST API]
+site --> kc : Заявки\n[REST API]
+op_kc --> kc
+
+' ===== СМС =====
+
+notif_svc --> sms : СМС-коды
+dep_mod --> sms : СМС-уведомления\n(через шлюз АБС)
+sms --> telecom
+
+' ===== Легенда =====
+
+legend bottom
+  |= Цвет |= Значение |
+  | <back:#C6EFCE>  Тёмно-зелёный  </back> | Новые микросервисы ИБ |
+  | <back:#E2EFD9>  Светло-зелёный  </back> | Существующие компоненты ИБ |
+  | <back:#B4C7E7>  Тёмно-синий  </back> | Новые модули АБС |
+  | <back:#DAE8FC>  Светло-синий  </back> | Существующие компоненты АБС |
+  | <back:#FFE6CC>  Оранжевый  </back> | Apache Kafka (новый) |
+  | <back:#F8CECC>  Красный  </back> | Внешняя система |
+end legend
+
+@enduml

@@ -1,0 +1,146 @@
+@startuml "Схема интеграции приложений банка Стандарт"
+
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam linetype ortho
+
+skinparam actor {
+    BackgroundColor #FFF2CC
+    BorderColor #D6B656
+    FontSize 10
+}
+
+skinparam rectangle {
+    BackgroundColor #DAE8FC
+    BorderColor #6C8EBF
+    FontStyle bold
+    FontSize 11
+}
+
+skinparam package {
+    BackgroundColor #FAFAFA
+    BorderColor #AAAAAA
+    FontStyle bold
+    FontSize 12
+    Style rectangle
+}
+
+skinparam note {
+    BackgroundColor #FFFFCC
+    BorderColor #D6B656
+    FontSize 9
+}
+
+skinparam database {
+    BackgroundColor #DAE8FC
+    BorderColor #CC0000
+    FontStyle bold
+}
+
+title <b>Схема интеграции приложений банка «Стандарт»</b>\n(текущее состояние — процесс открытия депозита)
+
+' ===== Участники процесса =====
+
+actor "Клиент" as client
+actor "Сотрудник\nотделения\n(фронт-офис)" as front
+actor "Менеджер\nБО депозитов" as bo_dep
+actor "Менеджер\nБО кредитов" as bo_cred
+actor "Оператор\nкол-центра" as op_kc
+actor "Оператор\nпартн. КЦ" as op_pkc
+
+' ===== IT-системы =====
+
+package "Онлайн-каналы" {
+    rectangle "**Сайт**\nPHP, React.js\nМаркетинговая информация" as site
+    rectangle "**Интернет-банк**\nASP.NET MVC 4.5\nMS SQL, монолит\nПлатформа подрядчика" as ib
+}
+
+package "Ядро банка" {
+    rectangle "**АБС**\nДесктоп-клиент: Delphi\nСУБД: Oracle (PL/SQL)\nОсновная логика в процедурах БД" as abs
+    database "**БД АБС**\nOracle" as abs_db
+    rectangle "**Excel-файлы**\nРасчёт ставок\nна основе ставки ЦБ\nРассылка по email" as excel #FFF2CC
+}
+
+package "Каналы коммуникаций" {
+    rectangle "**Система кол-центра**\nJava Spring Boot\nReact.js, PostgreSQL\nМикросервисы, подрядчик" as kc_sys
+    rectangle "**СМС-шлюз**\nПоддержка: IT-отдел банка" as sms_gw #B6D7A8
+}
+
+package "Внешние системы" {
+    rectangle "**Система партнёрского\nкол-центра**\nВнешняя компания" as pkc_sys #F8CECC
+    rectangle "**Телеком-оператор**\nОтправка СМС клиентам" as telecom #F8CECC
+}
+
+' ===== Связи: Участники -> Системы =====
+
+client -down-> site : Просмотр\nинформации
+client -down-> ib : Платежи,\nтекущие счета
+
+front -down-> abs : Десктоп-клиент:\nдепозиты, счета,\nплатежи, документы
+
+bo_dep -down-> abs : Обработка\nзаявок на\nдепозиты
+bo_dep -down-> excel : Расчёт ставок\n(ежедневно)
+
+bo_cred -down-> abs : Кредитный\nанализ рисков
+bo_cred -down-> excel : Данные\nкредитного риска
+
+op_kc -down-> kc_sys : Обслуживание\nклиентов,\nзаведение обращений
+op_pkc -down-> pkc_sys : Обслуживание\nпо скриптам
+
+' ===== Интеграции между системами =====
+
+ib -right-> abs_db : **Прямое подключение**\n**к БД Oracle**\n(антипаттерн!)
+
+abs -down-> abs_db
+
+kc_sys -left-> abs : Передача\nобращений\nклиентов в АБС
+
+abs -down-> sms_gw : Инициация\nотправки СМС
+
+sms_gw -right-> telecom : Отправка\nСМС
+
+telecom -up-> client : СМС-уведомление\n(ставка по депозиту)
+
+' ===== Ручные процессы (email) =====
+
+front <..> bo_dep : //Email: запрос ставки//\n//и ответ со ставкой//
+bo_dep <..> bo_cred : //Email: запрос спец. ставки//\n//и данные кред. риска//
+
+' ===== Примечания =====
+
+note bottom of abs_db
+  БД АБС уже перегружена.
+  Прямая интеграция с ИБ
+  через БД — риск для
+  работоспособности банка.
+end note
+
+note bottom of excel
+  Ставки обновляются
+  ежедневно вручную.
+  Рассылаются по email.
+end note
+
+note right of ib
+  Обновление ядра привязано
+  к подрядчику. Банк может
+  самостоятельно вносить
+  изменения в бизнес-логику.
+end note
+
+' ===== Легенда =====
+
+legend bottom left
+  |= Обозначение |= Описание |
+  | <back:#DAE8FC>  Синий  </back> | Внутренняя система банка |
+  | <back:#F8CECC>  Красный  </back> | Внешняя система |
+  | <back:#FFF2CC>  Жёлтый  </back> | Инструмент / ручной процесс |
+  | <back:#B6D7A8>  Зелёный  </back> | СМС-инфраструктура |
+  | **сплошная** линия | Автоматизированная интеграция |
+  | **пунктир** | Ручной процесс (email) |
+end legend
+
+@enduml
